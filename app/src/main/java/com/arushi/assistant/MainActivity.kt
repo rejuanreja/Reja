@@ -16,6 +16,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.AlarmClock
 import android.provider.ContactsContract
 import android.provider.Settings
 import android.telephony.SmsManager
@@ -293,6 +294,31 @@ class MainActivity : Activity() {
                             .put("contacts", checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED)
                             .put("sms", checkSelfPermission(Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED)
                             .put("secure", checkSelfPermission("android.permission.WRITE_SECURE_SETTINGS") == PackageManager.PERMISSION_GRANTED))
+                        "getNotifications" -> reply(callId, true, "ok", "Notifications.", JSONObject()
+                            .put("access", NotifStore.enabled(this@MainActivity))
+                            .put("items", NotifStore.list(this@MainActivity)))
+                        "clearNotifications" -> {
+                            NotifStore.clear(this@MainActivity)
+                            reply(callId, true, "ok", "Cleared.")
+                        }
+                        "openNotifAccess" -> {
+                            launch(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                            reply(callId, true, "opened",
+                                "Opened notification access settings. The user must turn on Arushi there.")
+                        }
+                        "setSystemAlarm" -> setSystemAlarm(callId, args)
+                        "setTimer" -> setTimer(callId, args)
+                        "scheduleReminder" -> {
+                            val id = Reminders.schedule(this@MainActivity, args.optLong("ts"),
+                                args.optString("text"), args.optString("kind", "reminder"))
+                            reply(callId, true, "scheduled", "Scheduled.", JSONObject().put("id", id))
+                        }
+                        "listReminders" -> reply(callId, true, "ok", "Reminders.",
+                            JSONObject().put("items", Reminders.load(this@MainActivity)))
+                        "cancelReminder" -> {
+                            Reminders.cancel(this@MainActivity, args.optInt("id"))
+                            reply(callId, true, "ok", "Cancelled.")
+                        }
                         else -> reply(callId, false, "unsupported", "Unknown action: $method")
                     }
                 } catch (e: Exception) {
@@ -358,6 +384,33 @@ class MainActivity : Activity() {
             reply(callId, true, "started", "Background mode is on.")
         } catch (e: Exception) {
             reply(callId, false, "failed", "Background mode could not start: ${e.message}")
+        }
+    }
+
+    private fun setSystemAlarm(callId: String, args: JSONObject) {
+        try {
+            val i = Intent(AlarmClock.ACTION_SET_ALARM)
+                .putExtra(AlarmClock.EXTRA_HOUR, args.optInt("hour"))
+                .putExtra(AlarmClock.EXTRA_MINUTES, args.optInt("minute"))
+                .putExtra(AlarmClock.EXTRA_MESSAGE, args.optString("label", "Arushi"))
+                .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+            launch(i)
+            reply(callId, true, "set", "Alarm set in the clock app.")
+        } catch (e: Exception) {
+            reply(callId, false, "failed", "The clock app could not set the alarm.")
+        }
+    }
+
+    private fun setTimer(callId: String, args: JSONObject) {
+        try {
+            val i = Intent(AlarmClock.ACTION_SET_TIMER)
+                .putExtra(AlarmClock.EXTRA_LENGTH, args.optInt("seconds", 60))
+                .putExtra(AlarmClock.EXTRA_MESSAGE, args.optString("label", "Arushi"))
+                .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+            launch(i)
+            reply(callId, true, "set", "Timer started.")
+        } catch (e: Exception) {
+            reply(callId, false, "failed", "The clock app could not start the timer.")
         }
     }
 

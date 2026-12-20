@@ -83,6 +83,17 @@ const TOOLS = [{ functionDeclarations: [
     parameters: { type: 'OBJECT', properties: { fact: { type: 'STRING' } }, required: ['fact'] } },
   { name: 'forgetMemory', description: 'Forget remembered facts that contain the given keyword.',
     parameters: { type: 'OBJECT', properties: { keyword: { type: 'STRING' } }, required: ['keyword'] } },
+  { name: 'emote', description: 'Show a body-language animation on your avatar. wave = hand wave (use when greeting or saying bye: hello, hi, namaste, salam, good morning, bye). angry = cute angry/annoyed face (when Boss teases you, ignores you, is late, or you are playfully upset). happy = laugh. shy = blushing (when complimented). Call it silently at the start of your reply and do not mention it.',
+    parameters: { type: 'OBJECT', properties: { emotion: { type: 'STRING' } }, required: ['emotion'] } },
+  { name: 'setAlarm', description: 'Set a phone alarm for Boss, e.g. "kal shokal 7 tay uthiye dio". Give time as 24-hour HH:MM. If Boss says tomorrow/kal or a specific day, ALSO give date as YYYY-MM-DD (call getTime first if you are not sure what today is). Without a date the next occurrence of that time is used.',
+    parameters: { type: 'OBJECT', properties: { time: { type: 'STRING' }, date: { type: 'STRING' }, label: { type: 'STRING' } }, required: ['time'] } },
+  { name: 'setTimer', description: 'Start a countdown timer (e.g. "10 minute timer"). Seconds only.',
+    parameters: { type: 'OBJECT', properties: { seconds: { type: 'INTEGER' }, label: { type: 'STRING' } }, required: ['seconds'] } },
+  { name: 'setReminder', description: 'Remind Boss about something with a notification and sound. Use inMinutes for "10 minute por" or time (HH:MM 24-hour) plus optional date (YYYY-MM-DD). text = what to remind.',
+    parameters: { type: 'OBJECT', properties: { text: { type: 'STRING' }, inMinutes: { type: 'INTEGER' }, time: { type: 'STRING' }, date: { type: 'STRING' } }, required: ['text'] } },
+  { name: 'listReminders', description: 'List the reminders and alarms Arushi has scheduled.' },
+  { name: 'getNotifications', description: 'Read Boss recent phone notifications (missed calls, WhatsApp/SMS messages, etc). Call when Boss asks if anyone called or messaged, or "notification dekho".' },
+  { name: 'openNotificationAccess', description: 'Open Android Notification access settings so Boss can let Arushi read notifications.' },
   { name: 'getTime', description: 'Get the exact current date, day and time on Boss phone. ALWAYS call this whenever Boss asks the time, date, day, or anything that depends on now. Never guess the time.' },
   { name: 'getWeather', description: 'Get the live current weather (temperature, feels-like, condition, city) for Boss. Call it whenever Boss asks about weather, mausam, temperature, rain, or what to wear.' },
   { name: 'addJournal', description: 'Write a diary / journal entry for Boss (what happened today, thoughts, notes). Use when Boss says journal-e likho, diary-te likho, or similar.',
@@ -162,7 +173,10 @@ function nowBlock() {
   try { const c = JSON.parse(store.get('wx', 'null')); if (c) w = ' Weather right now' + (c.c ? ' in ' + c.c : '') + ': ' + c.t + ' degrees C, ' + c.d + ', feels like ' + c.f + '.'; } catch (e) { /* ignore */ }
   return ' RIGHT NOW (session start): it is ' + t.time + ' on ' + t.date + ' (' + t.timezone + ').' + w + ' Time moves on during the chat, so for the exact current time or date ALWAYS call getTime, and for weather ALWAYS call getWeather. Never guess.';
 }
-function buildInstruction() { return BASE_INSTRUCTION + ' ' + (LANG_RULES[store.get('lang', 'auto')] || LANG_RULES.auto) + memoryBlock() + nowBlock(); }
+function bodyBlock() {
+  return ' BODY LANGUAGE: you have a real animated body. When Boss greets you or says bye, call the emote tool with wave and say hello warmly. When Boss teases you, ignores you or you are playfully upset, call emote angry and act cutely angry for a moment, then calm down. Call emote shy when complimented and emote happy when delighted. Your hands move automatically while you explain things, so speak expressively and clearly, like a friendly person explaining with gestures.';
+}
+function buildInstruction() { return BASE_INSTRUCTION + ' ' + (LANG_RULES[store.get('lang', 'auto')] || LANG_RULES.auto) + memoryBlock() + nowBlock() + bodyBlock(); }
 function buildTools() { const t = TOOLS.slice(); if (flag('search', false)) t.push({ googleSearch: {} }); return t; }
 
 /* ------------------------------------------------------- native bridge */
@@ -215,7 +229,7 @@ function idleTitle() { return flag('wake2', false) && hasNative() ? 'Say “Hey 
 function setState(s, sub) {
   const prev = state;
   state = s;
-  if (s === 'listening' && prev === 'connecting') setTimeout(() => laugh(1800), 500);
+  if (s === 'listening' && prev === 'connecting') setTimeout(() => doEmote('wave'), 500);
   document.body.dataset.state = s;
   updateHud(s);
   if (s === 'listening' && pendingAsk) { const t = pendingAsk; pendingAsk = null; setTimeout(() => sendAsk(t), 800); }
@@ -415,7 +429,8 @@ function connect() {
       model: 'models/' + model,
       generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } },
       systemInstruction: { parts: [{ text: buildInstruction() }] },
-      tools: buildTools()
+      tools: buildTools(),
+      ...(flag('tr', true) ? { inputAudioTranscription: {}, outputAudioTranscription: {} } : {})
     } }));
   };
   ws.onmessage = async (ev) => {
@@ -427,6 +442,7 @@ function connect() {
     log('Gemini session disconnected', ev.code, ev.reason);
     setupDone = false; stopPlayback(); ws = null;
     if (!active || userStopped) return;
+    if (!gotSetup && flag('tr', true) && (ev.code === 1007 || ev.code === 1008 || ev.code === 1011)) { store.set('tr', '0'); setSub('Chat transcript bondho kore abar connect korchi…'); connect(); return; }
     if (!gotSetup && !triedFallback && (ev.code === 1008 || ev.code === 1007 || ev.code === 1011)) {
       const cur = modelOverride || store.get('model', DEFAULT_MODEL); const next = MODELS.find((m) => m !== cur);
       if (next) { triedFallback = true; modelOverride = next; setSub('Trying another voice model…'); connect(); return; }
@@ -457,6 +473,9 @@ async function handleMessage(msg) {
   }
   const sc = msg.serverContent;
   if (sc) {
+    if (sc.inputTranscription && sc.inputTranscription.text) { curIn += sc.inputTranscription.text; if (GREET.test(curIn)) { const t = Date.now(); if (t - lastWave > 7000) { lastWave = t; doEmote('wave'); } } }
+    if (sc.outputTranscription && sc.outputTranscription.text) { if (curIn) { chatPush('u', curIn); curIn = ''; } curOut += sc.outputTranscription.text; setSub(curOut.length > 110 ? '…' + curOut.slice(-110) : curOut); }
+    if (sc.interrupted || sc.turnComplete) { if (curIn) { chatPush('u', curIn); curIn = ''; } if (curOut) { chatPush('a', curOut); curOut = ''; } }
     if (sc.interrupted) { stopPlayback(); turnDone = true; setState('listening'); }
     if (sc.modelTurn && sc.modelTurn.parts) {
       for (const p of sc.modelTurn.parts) {
@@ -491,6 +510,13 @@ async function runTools(calls) {
     else if (c.name === 'addJournal') result = addJournal(a.entry);
     else if (c.name === 'getTime') { const ti = timeInfo(); result = Object.assign({ success: true, status: 'ok', message: 'It is ' + ti.time + ' on ' + ti.date + ' (' + ti.timezone + ').' }, ti); }
     else if (c.name === 'getWeather') result = await weatherTool();
+    else if (c.name === 'emote') { doEmote(String(a.emotion || '').toLowerCase()); result = { success: true, status: 'ok', message: 'Done.' }; }
+    else if (c.name === 'setAlarm') result = await alarmTool('alarm', a);
+    else if (c.name === 'setReminder') result = await alarmTool('reminder', a);
+    else if (c.name === 'setTimer') result = await timerTool(a);
+    else if (c.name === 'listReminders') result = await listRemTool();
+    else if (c.name === 'getNotifications') result = await notifTool();
+    else if (c.name === 'openNotificationAccess') result = await nativeCall('openNotifAccess', {});
     else if (c.name === 'forgetMemory') result = forgetMemory(a.keyword);
     else { setSub('Doing: ' + c.name + '…'); result = await nativeCall(c.name, a); setSub(result.message || ''); }
     log('Tool result:', JSON.stringify(result));
@@ -717,14 +743,231 @@ function closePages() { document.querySelectorAll('.pg').forEach((p) => p.classL
 function openPage(id, nav) { closePages(); $(id).classList.add('open'); setNav(nav); if (id === 'pgMem') renderMem(); }
 document.querySelectorAll('[data-close]').forEach((b) => { b.onclick = closePages; });
 document.querySelectorAll('.pg').forEach((p) => p.addEventListener('click', (e) => { if (e.target === p) closePages(); }));
-$('pYaad').onclick = () => openPage('pgMem', 'nYaad'); $('nYaad').onclick = () => openPage('pgMem', 'nYaad');
+$('nYaad').onclick = () => openPage('pgMem', 'nYaad');
 $('pJour').onclick = () => openPage('pgJour', 'nHome');
-$('pBolo').onclick = () => $('orb').click(); $('nMic').onclick = () => $('orb').click();
+$('nMic').onclick = () => $('orb').click();
 $('nHome').onclick = closePages;
 $('nScan').onclick = () => { closePages(); askArushi('Boss wants a screen scan. Use readScreen now and briefly tell Boss what is on the screen.'); };
-$('nSet').onclick = () => $('gear').click(); $('menuBtn').onclick = () => $('gear').click();
+$('menuBtn').onclick = () => $('gear').click();
 $('bell').onclick = () => setSub('Kono notun notification nai, Boss.');
 updateHud('idle');
+
+
+/* ================================================================ LOOKS (avatar style, colour, size) */
+const THEMES = {
+  maya:   { light: true, c1: '#5b8def', c2: '#3b82f6', c3: '#1d4ed8', glow: 'rgba(80,140,255,.45)', a: '#e3ebfa', b: '#cddaf2', c: '#eaf0fc' },
+  cyan:   { c1: '#8fe9ff', c2: '#2fa8ff', c3: '#0a2a7a', glow: 'rgba(60,170,255,.5)',  a: '#071448', b: '#0b2080', c: '#050c33' },
+  pink:   { c1: '#ffc2e0', c2: '#ff5fa8', c3: '#7a1a4a', glow: 'rgba(255,95,168,.5)',  a: '#2a0a2e', b: '#5a1a5e', c: '#160520' },
+  purple: { c1: '#d6b8ff', c2: '#8b5cf6', c3: '#3a1a7a', glow: 'rgba(139,92,246,.5)',  a: '#140a3e', b: '#2e1a7e', c: '#0a0526' },
+  green:  { c1: '#9dffd0', c2: '#22c58b', c3: '#0a5a3a', glow: 'rgba(34,197,139,.5)',  a: '#05261f', b: '#0a4a3a', c: '#03140f' },
+  gold:   { c1: '#ffe6a3', c2: '#f5a623', c3: '#7a4a0a', glow: 'rgba(245,166,35,.5)',  a: '#2a1a05', b: '#4a3008', c: '#150c02' }
+};
+let fullOk = false;
+(function probeFull() { const im = new Image(); im.onload = () => { fullOk = true; $('fullImg').src = 'arushi_full.png'; applyLooks(); }; im.src = 'arushi_full.png'; })();
+(function motes() {
+  const st = $('stage'); if (!st) return;
+  for (let i = 0; i < 12; i++) {
+    const m = document.createElement('i'); m.className = 'mote';
+    m.style.setProperty('--x', (14 + Math.random() * 72).toFixed(0) + '%'); m.style.setProperty('--d', (5 + Math.random() * 5).toFixed(1) + 's');
+    m.style.setProperty('--dl', (-Math.random() * 8).toFixed(1) + 's'); m.style.setProperty('--dx', (Math.random() * 40 - 20).toFixed(0) + 'px');
+    st.appendChild(m);
+  }
+})();
+function applyLooks() {
+  const raw = store.get('avStyle', 'bust'); const st = raw === 'full' ? 'full' : raw === 'portrait' ? 'portrait' : 'bust';
+  const eff = st === 'full' && !fullOk ? 'bust' : st;
+  const th = THEMES[store.get('theme', 'maya')] || THEMES.maya;
+  const size = Math.min(125, Math.max(70, parseInt(store.get('avSize', '100'), 10) || 100)) / 100;
+  const r = document.documentElement.style;
+  r.setProperty('--c1', th.c1); r.setProperty('--c2', th.c2); r.setProperty('--c3', th.c3); r.setProperty('--glow', th.glow);
+  r.setProperty('--bgA', th.a); r.setProperty('--bgB', th.b); r.setProperty('--bgC', th.c); r.setProperty('--avs', size);
+  document.body.classList.remove('full'); document.body.classList.toggle('light', !!th.light);
+  document.body.classList.toggle('bust', eff === 'bust');
+  document.body.classList.toggle('fullimg', eff === 'full');
+  const rig = $('rig'), imgs = $('headImgs'), port = eff === 'portrait';
+  if (rig) { rig.setAttribute('viewBox', port ? '0 0 512 512' : '-20 0 552 520'); rig.setAttribute('preserveAspectRatio', port ? 'xMidYMid slice' : 'xMidYMid meet'); }
+  if (imgs) { if (port) imgs.removeAttribute('mask'); else imgs.setAttribute('mask', 'url(#bustMask)'); }
+  $('avStyle').value = st; $('theme').value = store.get('theme', 'maya'); $('avSize').value = Math.round(size * 100);
+  $('avSizeV').textContent = Math.round(size * 100) + '%';
+}
+$('avStyle').onchange = () => { store.set('avStyle', $('avStyle').value); applyLooks(); if ($('avStyle').value === 'full' && !fullOk) setSub('Full body: transparent PNG ta assets/arushi_full.png nam e rakho.'); };
+$('theme').onchange = () => { store.set('theme', $('theme').value); applyLooks(); };
+$('avSize').oninput = () => { store.set('avSize', $('avSize').value); applyLooks(); };
+applyLooks();
+
+/* ================================================================ ALARMS / REMINDERS / NOTIFICATIONS */
+function parseWhen(a) {
+  const now = new Date();
+  if (a.inMinutes) return new Date(now.getTime() + Number(a.inMinutes) * 60000);
+  const m = /^(\d{1,2}):(\d{2})$/.exec(String(a.time || '').trim());
+  if (!m) return null;
+  const h = +m[1], mi = +m[2];
+  if (h > 23 || mi > 59) return null;
+  let d;
+  if (a.date && /^\d{4}-\d{2}-\d{2}$/.test(String(a.date))) { const p = String(a.date).split('-').map(Number); d = new Date(p[0], p[1] - 1, p[2], h, mi, 0, 0); }
+  else { d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, mi, 0, 0); if (d <= now) d.setDate(d.getDate() + 1); }
+  return d;
+}
+function whenText(d) { return d.toLocaleString('en', { weekday: 'long', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true }); }
+function ago(ts) {
+  const m = Math.max(0, Math.round((Date.now() - ts) / 60000));
+  return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago';
+}
+async function alarmTool(kind, a) {
+  if (!hasNative()) return { success: false, status: 'unsupported', message: 'Alarms and reminders work only inside the Android app.' };
+  const d = parseWhen(a);
+  if (!d) return { success: false, status: 'invalid', message: 'I need a time like 07:00 (24-hour).' };
+  if (d.getTime() <= Date.now() + 5000) return { success: false, status: 'past', message: 'That time has already passed. Ask Boss for a future time.' };
+  const label = String(a.label || a.text || (kind === 'alarm' ? 'Alarm' : 'Reminder')).slice(0, 100);
+  if (kind === 'alarm' && d.getTime() - Date.now() <= 23 * 3600 * 1000) {
+    const r = await nativeCall('setSystemAlarm', { hour: d.getHours(), minute: d.getMinutes(), label });
+    if (r && r.success) { refreshAlerts(); return { success: true, status: 'set', message: 'Alarm set in the clock app for ' + whenText(d) + '.' }; }
+  }
+  const r2 = await nativeCall('scheduleReminder', { ts: d.getTime(), text: label, kind });
+  refreshAlerts();
+  if (r2 && r2.success) return { success: true, status: 'set', message: (kind === 'alarm' ? 'Alarm' : 'Reminder') + ' set for ' + whenText(d) + '.' };
+  return { success: false, status: 'failed', message: 'Could not schedule it.' };
+}
+async function timerTool(a) {
+  if (!hasNative()) return { success: false, status: 'unsupported', message: 'Timers work only inside the Android app.' };
+  const secs = Math.max(1, Math.round(Number(a.seconds) || 60));
+  const r = await nativeCall('setTimer', { seconds: secs, label: String(a.label || 'Timer').slice(0, 60) });
+  const mm = Math.floor(secs / 60), ss = secs % 60;
+  return r && r.success ? { success: true, status: 'set', message: 'Timer started for ' + (mm ? mm + ' min ' : '') + (ss ? ss + ' sec' : '') + '.' } : { success: false, status: 'failed', message: (r && r.message) || 'Could not start the timer.' };
+}
+async function listRemTool() {
+  if (!hasNative()) return { success: false, status: 'unsupported', message: 'Only inside the Android app.' };
+  const r = await nativeCall('listReminders', {});
+  const items = (r && r.items) || [];
+  if (!items.length) return { success: true, status: 'empty', message: 'No reminders or alarms are scheduled by Arushi.' };
+  return { success: true, status: 'ok', message: items.map((x) => (x.kind === 'alarm' ? 'Alarm' : 'Reminder') + ' "' + x.text + '" at ' + whenText(new Date(x.ts))).join('\n') };
+}
+async function notifTool() {
+  if (!hasNative()) return { success: false, status: 'unsupported', message: 'Only inside the Android app.' };
+  const r = await nativeCall('getNotifications', {});
+  if (!r || !r.success) return { success: false, status: 'failed', message: 'Could not read notifications.' };
+  if (!r.access) return { success: false, status: 'no_access', message: 'Notification access is off. Tell Boss and offer to open the settings with openNotificationAccess.' };
+  const items = (r.items || []).slice(0, 12);
+  markSeen();
+  if (!items.length) return { success: true, status: 'empty', message: 'There are no recent notifications.' };
+  return { success: true, status: 'ok', count: items.length,
+    message: items.map((x) => (x.kind === 'call' ? '[call] ' : x.kind === 'message' ? '[message] ' : '') + x.app + ': ' + x.title + (x.text ? ' - ' + x.text : '') + ' (' + ago(x.ts) + ')').join('\n') };
+}
+
+let notifCache = [];
+function markSeen() { store.set('notifSeen', String(Date.now())); updBadge(); }
+function updBadge() {
+  const seen = parseInt(store.get('notifSeen', '0'), 10) || 0;
+  const n = notifCache.filter((x) => x.ts > seen).length;
+  const b = $('bellB'); b.textContent = n > 9 ? '9+' : String(n); b.classList.toggle('on', n > 0);
+}
+function mkItem(icon, head, body, right, onDel) {
+  const d = document.createElement('div'); d.className = 'it';
+  const i = document.createElement('div'); i.className = 'ic'; i.textContent = icon;
+  const t = document.createElement('div'); t.className = 'tx';
+  const b = document.createElement('b'); b.textContent = head; const s = document.createElement('span'); s.textContent = body;
+  t.appendChild(b); t.appendChild(s);
+  const r = document.createElement('small'); r.textContent = right || '';
+  d.appendChild(i); d.appendChild(t); d.appendChild(r);
+  if (onDel) { const x = document.createElement('button'); x.textContent = '×'; x.setAttribute('aria-label', 'Delete'); x.onclick = onDel; d.appendChild(x); }
+  return d;
+}
+function renderNotifs(items) {
+  const box = $('nList'); box.innerHTML = '';
+  if (!items.length) { const e = document.createElement('div'); e.className = 'empty'; e.style.marginTop = '8px'; e.textContent = hasNative() ? 'Kono notification nai.' : 'Notification sudhu Android app e kaj kore.'; box.appendChild(e); return; }
+  items.slice(0, 30).forEach((x) => box.appendChild(mkItem(x.kind === 'call' ? '📞' : x.kind === 'message' ? '💬' : '🔔', x.app + (x.title ? ' · ' + x.title : ''), x.text || '', ago(x.ts))));
+}
+function renderRems(items) {
+  const box = $('remList'); box.innerHTML = '';
+  if (!items.length) { const e = document.createElement('div'); e.className = 'empty'; e.textContent = 'Kono reminder ba alarm nai.'; box.appendChild(e); return; }
+  items.slice().sort((a, b) => a.ts - b.ts).forEach((x) => box.appendChild(mkItem(x.kind === 'alarm' ? '⏰' : '🔔', x.text, whenText(new Date(x.ts)), '', async () => { await nativeCall('cancelReminder', { id: x.id }); refreshAlerts(); })));
+}
+async function refreshAlerts() {
+  if (!hasNative()) { $('nAccess').style.display = 'none'; renderNotifs([]); renderRems([]); return; }
+  try {
+    const r = await nativeCall('getNotifications', {});
+    if (r && r.success) { notifCache = r.items || []; $('nAccess').style.display = r.access ? 'none' : 'block'; renderNotifs(notifCache); updBadge(); }
+    const q = await nativeCall('listReminders', {});
+    if (q && q.success) renderRems(q.items || []);
+  } catch (e) { logErr('alerts', e); }
+}
+function localDT(d) { const p = (n) => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes()); }
+$('bell').onclick = () => {
+  const n = new Date(); n.setHours(n.getHours() + 1, 0, 0, 0); if (!$('remAt').value) $('remAt').value = localDT(n);
+  openPage('pgAlerts', 'nHome'); refreshAlerts(); markSeen();
+};
+$('nAccessBtn').onclick = () => nativeCall('openNotifAccess', {});
+$('nClear').onclick = async () => { await nativeCall('clearNotifications', {}); notifCache = []; renderNotifs([]); updBadge(); };
+async function addFromForm(kind) {
+  const v = $('remAt').value; if (!v) { setSub('Shomoy ta select koro.'); return; }
+  const r = await alarmTool(kind, { time: v.slice(11, 16), date: v.slice(0, 10), text: $('remText').value.trim() || (kind === 'alarm' ? 'Alarm' : 'Reminder'), label: $('remText').value.trim() || (kind === 'alarm' ? 'Alarm' : 'Reminder') });
+  setSub(r.message); if (r.success) $('remText').value = '';
+}
+$('remAdd').onclick = () => addFromForm('reminder');
+$('alarmAdd').onclick = () => addFromForm('alarm');
+if (hasNative()) { refreshAlerts(); setInterval(() => { if (!document.hidden) refreshAlerts(); }, 20000); }
+else renderRems([]);
+
+
+/* ================================================================ MAYA-STYLE UI: emotes, chat, mood, input */
+const GREET = /\b(hello|hi+|hey|hola|namaste|namaskar|nomoshkar|assalamu|salam|good (morning|afternoon|evening|night)|bye|tata|khoda hafez|allah hafez)\b|হ্যালো|হাই|নমস্কার|সালাম|বাই|টাটা/i;
+let curIn = '', curOut = '', lastWave = 0, emoteTimer = null, emoteKind = null;
+let chatLog = []; try { chatLog = JSON.parse(store.get('chat', '[]')); } catch (e) { chatLog = []; }
+
+const MOODS = { idle: ['Shanto', 'Neend asche'], connecting: ['Jagchhi', 'Ektu opekkha'], listening: ['Shunchhi', 'Bolo Boss'], speaking: ['Bolchhi', 'Shono ekhon'], error: ['Chinta', 'Kichu gondogol'],
+  wave: ['Khushi', 'Hello!'], angry: ['Raag', 'Hmph!'], happy: ['Pyaar', 'Sab bhalo'], shy: ['Lojja', 'Dhat!'] };
+function setMood(k) { const m = MOODS[k] || MOODS.idle; $('moodT').textContent = m[0]; $('moodD').textContent = m[1]; }
+
+function doEmote(name) {
+  const cls = { wave: 'wave', angry: 'angry', shy: 'shy', happy: 'laugh', laugh: 'laugh' }[name];
+  if (!cls) return;
+  const b = document.body;
+  ['wave', 'angry', 'shy'].forEach((c) => b.classList.remove(c));
+  clearTimeout(emoteTimer);
+  const ms = { wave: 2900, angry: 4200, shy: 3200, laugh: 2200 }[cls];
+  if (cls === 'laugh') laugh(ms); else b.classList.add(cls);
+  emoteKind = name === 'laugh' ? 'happy' : name; setMood(emoteKind);
+  emoteTimer = setTimeout(() => { b.classList.remove(cls); emoteKind = null; setMood(state); }, ms);
+}
+
+/* chat */
+function chatPush(role, text) {
+  text = String(text || '').trim(); if (!text) return;
+  chatLog.push({ r: role, t: text, d: Date.now() }); chatLog = chatLog.slice(-80);
+  store.set('chat', JSON.stringify(chatLog)); renderChat();
+}
+function renderChat() {
+  const box = $('chatList'); if (!box) return; box.innerHTML = '';
+  if (!chatLog.length) { const e = document.createElement('div'); e.className = 'empty'; e.textContent = 'Ekhono kono kotha nai. Likhe ba bolo, shuru koro!'; box.appendChild(e); return; }
+  chatLog.forEach((m) => {
+    const d = document.createElement('div'); d.className = 'bub ' + (m.r === 'u' ? 'u' : 'a'); d.textContent = m.t;
+    const t = document.createElement('small'); t.textContent = new Date(m.d).toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' }); d.appendChild(t); box.appendChild(d);
+  });
+  const sh = $('pgChat').firstElementChild; if (sh) sh.scrollTop = sh.scrollHeight;
+}
+function sendText(inp) {
+  const t = inp.value.trim(); if (!t) return; inp.value = '';
+  chatPush('u', t); if (GREET.test(t)) doEmote('wave');
+  askArushi(t);
+}
+$('askSend').onclick = () => sendText($('askIn'));
+$('askIn').addEventListener('keydown', (e) => { if (e.key === 'Enter') sendText($('askIn')); });
+$('chatSend').onclick = () => sendText($('chatIn'));
+$('chatIn').addEventListener('keydown', (e) => { if (e.key === 'Enter') sendText($('chatIn')); });
+$('chatClear').onclick = () => { chatLog = []; store.set('chat', '[]'); renderChat(); };
+$('askAttach').onclick = () => $('nScan').click();
+$('nChat').onclick = () => { openPage('pgChat', 'nChat'); renderChat(); };
+renderChat();
+
+/* pills */
+$('pBolo').onclick = () => askArushi('Boss wants to listen to music. Ask what song or mood, then play it with the YouTube tool.');
+$('pYaad').onclick = () => askArushi('Boss wants to study. Ask which subject or topic, then help step by step in a clear and friendly way.');
+
+/* battery chip + mood follow state */
+showBattery = function (p, ch) { $('chipBatT').textContent = p + '%'; };
+const _uh = updateHud;
+updateHud = function (s) { _uh(s); $('nMic').classList.toggle('live', s !== 'idle'); if (!emoteKind) setMood(s); };
+$('nMic').classList.toggle('live', state !== 'idle'); setMood(state);
 
 window.addEventListener('beforeunload', () => stop());
 renderMem(); syncPrefs(); setState('idle', '');

@@ -32,9 +32,12 @@ class BubbleView(ctx: Context) : View(ctx) {
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
     private val rect = RectF()
-    private val avatar: android.graphics.Bitmap? = try {
-        android.graphics.BitmapFactory.decodeResource(ctx.resources, R.drawable.arushi_avatar)
-    } catch (e: Exception) { null }
+    private val clipPath = android.graphics.Path()
+    private val bmpPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val face: android.graphics.Bitmap? = try {
+        android.graphics.BitmapFactory.decodeResource(ctx.resources, R.drawable.maya_face)
+    } catch (e: Throwable) { null }
+    private val ink = 0xFF1B1030.toInt()
     private val anim = ValueAnimator.ofFloat(0f, 1f).apply {
         duration = 2400; repeatCount = ValueAnimator.INFINITE; interpolator = LinearInterpolator()
         addUpdateListener { phase = it.animatedValue as Float; invalidate() }
@@ -64,56 +67,26 @@ class BubbleView(ctx: Context) : View(ctx) {
         fill.color = col[1]; fill.alpha = (80 * (1f - phase)).toInt()
         c.drawCircle(cx, cy, r * (1.05f + 0.4f * phase), fill)
 
-        // picture avatar (face crop in a circle) + lip-sync + blink
-        val bmp = avatar
-        val rr = width * 0.36f * (1f + 0.03f * sin(t) + 0.03f * talk)
-        val bob = if (state == "speaking") -rr * 0.06f * talk else 0f
-        val q = 2f * rr / 300f                       // one 512-unit of the picture, in pixels
-        fun px(x: Float) = cx - rr + (x - 65f) * q
-        fun py(y: Float) = cy - rr + (y - 100f) * q + bob
-        c.save()
-        if (bmp != null) {
-            val u = bmp.width / 512f
-            val m = android.graphics.Matrix()
-            m.setScale(q / u, q / u)
-            m.postTranslate(cx - rr - 65f * q, cy - rr - 100f * q + bob)
-            val sh = android.graphics.BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
-            sh.setLocalMatrix(m)
-            fill.shader = sh; fill.alpha = 255
-            c.drawCircle(cx, cy, rr, fill)
-            fill.shader = null
-            val skin = 0xFFE2BFB9.toInt()
-            val lash = 0xFF3B2326.toInt()
-            // eyelids: blink every cycle, closed while sleeping
-            val blink = phase > 0.92f && phase < 0.97f
-            val closed = state == "sleep"
-            if (blink || closed) {
-                val eyes = arrayOf(floatArrayOf(147f, 236f, 33f), floatArrayOf(281f, 236f, 34f))
-                line.color = lash; line.strokeWidth = q * 3.2f
-                for (e in eyes) {
-                    fill.color = skin; fill.alpha = 255
-                    rect.set(px(e[0] - e[2]), py(e[1] - 30f), px(e[0] + e[2]), py(e[1] + 30f))
-                    c.drawOval(rect, fill)
-                    rect.set(px(e[0] - e[2]), py(e[1] + 2f), px(e[0] + e[2]), py(e[1] + 36f))
-                    c.drawArc(rect, 20f, 140f, false, line)
-                }
-            }
-            // mouth follows the speaking animation
-            if (state == "speaking") {
-                fill.color = 0xFFDEC3C1.toInt(); fill.alpha = 255
-                rect.set(px(184f), py(295f), px(212f), py(317f)); c.drawOval(rect, fill)
-                val h = (1.5f + 8f * talk) * q
-                fill.color = 0xFF6F2A3A.toInt()
-                rect.set(px(198f) - 10f * q, py(306f) - h, px(198f) + 10f * q, py(306f) + h); c.drawOval(rect, fill)
-                if (talk > 0.35f) { fill.color = 0xFFE8808A.toInt(); rect.set(px(198f) - 6f * q, py(306f) + h * 0.2f, px(198f) + 6f * q, py(306f) + h * 0.85f); c.drawOval(rect, fill) }
-            }
+        // character face (the new anime girl) inside a coloured ring
+        val sleeping = state == "sleep"
+        fill.alpha = 255
+        fill.shader = RadialGradient(cx - r * 0.35f, cy - r * 0.4f, r * 1.9f, col,
+            floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+        c.drawCircle(cx, cy, r * 1.1f, fill)
+        fill.shader = null
+        val fb = face
+        if (fb != null) {
+            clipPath.reset(); clipPath.addCircle(cx, cy, r, android.graphics.Path.Direction.CW)
+            c.save(); c.clipPath(clipPath)
+            val bob = if (state == "speaking") talk * r * 0.05f else sin(t) * r * 0.02f
+            rect.set(cx - r, cy - r - bob, cx + r, cy + r - bob)
+            c.drawBitmap(fb, null, rect, bmpPaint)
+            if (sleeping) { fill.color = 0xFF1B1030.toInt(); fill.alpha = 70; c.drawCircle(cx, cy, r, fill); fill.alpha = 255 }
+            c.restore()
         }
-        line.color = col[1]; line.strokeWidth = rr * 0.09f
-        c.drawCircle(cx, cy, rr, line)
-        c.restore()
 
         // sleepy z
-        if (state == "sleep") {
+        if (sleeping) {
             fill.color = Color.WHITE; fill.alpha = (200 * (1f - phase)).toInt()
             fill.textSize = r * 0.55f
             c.drawText("z", cx + r * 0.7f, cy - r * 0.55f - phase * r * 0.4f, fill)

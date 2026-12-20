@@ -104,16 +104,24 @@
   body[data-emo="shy"] #bodyg { animation:shy 1.4s ease-in-out infinite; }
   @keyframes shy { 0%,100% { transform:rotate(-2.5deg); } 50% { transform:rotate(-1deg) translateY(-3px); } }
 
-  /* the waving / gesturing arm (red sleeve + hand), hinged behind her shoulder */
-  #paw { transform-box:view-box; transform-origin:584px 40px; transform:rotate(95deg); opacity:0; transition:transform .5s cubic-bezier(.2,.9,.25,1.15), opacity .25s; }
-  body[data-emo="wave"] #paw { opacity:1; transform:rotate(26deg); animation:wavepaw .5s ease-in-out .5s infinite alternate; }
-  @keyframes wavepaw { from { transform:rotate(14deg); } to { transform:rotate(40deg); } }
-  body[data-g="a"]:not([data-emo="wave"]):not([data-emo="angry"]) #paw { opacity:1; transform:rotate(58deg); animation:gesta .8s ease-in-out infinite alternate; }
-  body[data-g="b"]:not([data-emo="wave"]):not([data-emo="angry"]) #paw { opacity:1; transform:rotate(72deg); animation:gestb 1.1s ease-in-out infinite alternate-reverse; }
-  @keyframes gesta { from { transform:rotate(48deg); } to { transform:rotate(66deg); } }
-  @keyframes gestb { from { transform:rotate(64deg); } to { transform:rotate(80deg); } }
-  body[data-emo="angry"] #paw { opacity:1; transform:rotate(34deg); animation:fist .1s linear infinite alternate; }
-  @keyframes fist { from { transform:rotate(31deg); } to { transform:rotate(37deg); } }
+  /* her own arm: shoulder + elbow hinges */
+  #upper, #fore { transform-box:view-box; transition:transform .55s cubic-bezier(.3,.9,.3,1.08); }
+  #upper { transform-origin:580px 520px; } #fore { transform-origin:525px 830px; }
+  #hand, #elbow { opacity:0; transition:opacity .25s; }
+  body[data-emo="wave"] #hand, body[data-emo="wave"] #elbow, body[data-emo="angry"] #hand, body[data-emo="angry"] #elbow,
+  body[data-g="a"] #hand, body[data-g="a"] #elbow, body[data-g="b"] #hand, body[data-g="b"] #elbow { opacity:1; }
+  body[data-emo="wave"] #upper { transform:rotate(-58deg); }
+  body[data-emo="wave"] #fore { transform:rotate(-112deg); animation:wavef .5s ease-in-out .55s infinite alternate; }
+  @keyframes wavef { from { transform:rotate(-96deg); } to { transform:rotate(-130deg); } }
+  body[data-g="a"]:not([data-emo="wave"]):not([data-emo="angry"]) #upper { transform:rotate(-22deg); }
+  body[data-g="a"]:not([data-emo="wave"]):not([data-emo="angry"]) #fore { transform:rotate(-98deg); animation:gesta .8s ease-in-out .5s infinite alternate; }
+  body[data-g="b"]:not([data-emo="wave"]):not([data-emo="angry"]) #upper { transform:rotate(-10deg); }
+  body[data-g="b"]:not([data-emo="wave"]):not([data-emo="angry"]) #fore { transform:rotate(-78deg); animation:gestb 1.1s ease-in-out .5s infinite alternate-reverse; }
+  @keyframes gesta { from { transform:rotate(-88deg); } to { transform:rotate(-110deg); } }
+  @keyframes gestb { from { transform:rotate(-68deg); } to { transform:rotate(-90deg); } }
+  body[data-emo="angry"] #upper { transform:rotate(-32deg); }
+  body[data-emo="angry"] #fore { transform:rotate(-122deg); animation:fist .1s linear infinite alternate; }
+  @keyframes fist { from { transform:rotate(-118deg); } to { transform:rotate(-126deg); } }
   .sleeve { fill:#c3282f; stroke:#7d1219; stroke-width:4; stroke-linejoin:round; } .sleeve2 { fill:#9d1b22; opacity:.5; } .scuff { fill:#d23b42; stroke:#7d1219; stroke-width:4; }
   .skin { fill:#f0cbbb; stroke:#b9786c; stroke-width:3; stroke-linejoin:round; stroke-linecap:round; } .skinline { fill:none; stroke:#c28a7d; stroke-width:2.5; stroke-linecap:round; }
 
@@ -223,22 +231,27 @@
       <mask id="pmask" maskUnits="userSpaceOnUse" x="-300" y="-400" width="1400" height="2100"><rect x="-300" y="-400" width="1400" height="2100" fill="url(#pfade)" transform="translate(0 0)"/></mask>
     </defs>
     <g id="bodyg">
-      <!-- raised arm (behind her shoulder): waves hello, gestures while talking, shakes when angry -->
-      <g transform="translate(70 640)"><g id="paw">
-        <path class="sleeve" d="M535 40 L545 -190 Q548 -214 584 -216 Q620 -214 624 -190 L634 40 Z"/>
-        <path class="sleeve2" d="M590 -200 Q612 -170 616 -90 L632 40 L636 40 L624 -190 Z"/>
-        <path class="scuff" d="M538 -196 Q584 -166 632 -196 L640 -160 Q586 -128 530 -160 Z"/>
-        <path class="skin" d="M560 -214 L562 -262 L606 -262 L608 -214 Q584 -192 560 -214 Z"/>
-        <rect class="skin" x="528" y="-360" width="22" height="80" rx="11" transform="rotate(-14 540 -290)"/>
-        <rect class="skin" x="552" y="-386" width="22" height="96" rx="11" transform="rotate(-4 564 -296)"/>
-        <rect class="skin" x="578" y="-384" width="22" height="94" rx="11" transform="rotate(5 590 -294)"/>
-        <rect class="skin" x="602" y="-360" width="20" height="76" rx="10" transform="rotate(15 612 -290)"/>
-        <rect class="skin" x="512" y="-300" width="24" height="62" rx="12" transform="rotate(-62 524 -270)"/>
-        <ellipse class="skin" cx="584" cy="-290" rx="44" ry="42"/>
-        <ellipse cx="584" cy="-290" rx="40" ry="38" fill="#f0cbbb"/>
-        <path class="skinline" d="M568 -304 Q584 -292 600 -304"/>
-      </g></g>
       <image href="maya.png" x="0" y="0" width="720" height="1608"/>
+      <!-- HER OWN right arm, cut from the picture and hinged at shoulder + elbow -->
+      <g id="upper">
+        <g id="fore">
+          <g id="hand" transform="translate(455 1086) rotate(15)">
+            <rect class="skin" x="-24" y="-24" width="48" height="60" rx="14"/>
+            <rect class="skin" x="-52" y="96" width="21" height="82" rx="10.5" transform="rotate(10 -41 96)"/>
+            <rect class="skin" x="-30" y="104" width="21" height="98" rx="10.5" transform="rotate(3 -20 104)"/>
+            <rect class="skin" x="-8" y="106" width="21" height="100" rx="10.5" transform="rotate(-3 2 106)"/>
+            <rect class="skin" x="14" y="100" width="20" height="88" rx="10" transform="rotate(-10 24 100)"/>
+            <rect class="skin" x="40" y="36" width="22" height="70" rx="11" transform="rotate(-55 51 46)"/>
+            <ellipse class="skin" cx="0" cy="80" rx="48" ry="46"/>
+            <ellipse cx="0" cy="80" rx="44" ry="42" fill="#efc9ba"/>
+            <path class="skinline" d="M-18 70 Q0 84 18 70"/>
+          </g>
+          <image href="arm_fore.png" x="393" y="788" width="197" height="330"/>
+        </g>
+        <circle id="elbow" cx="525" cy="832" r="46" fill="#c22a31" filter="url(#soft2)"/>
+        <image href="arm_upper.png" x="443" y="460" width="192" height="404"/>
+      </g>
+
 
       <!-- cheeks -->
       <ellipse class="flush" cx="262" cy="288" rx="34" ry="20" filter="url(#soft2)"/><ellipse class="flush" cx="378" cy="262" rx="32" ry="19" filter="url(#soft2)"/>

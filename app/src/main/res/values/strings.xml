@@ -1,4 +1,1 @@
-<resources>
-    <string name="app_name">YEASMIN AI</string>
-    <string name="accessibility_description">Reads visible screen text only when the user enables this service.</string>
-</resources>
+<resources><string name="app_name">YEASMIN AI</string><string name="accessibility_desc">Reads visible screen text locally when enabled by the user.</string></resources>

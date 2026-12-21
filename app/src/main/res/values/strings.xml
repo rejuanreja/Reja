@@ -1,5 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Arushi</string>
-    <string name="a11y_desc">Lets Arushi read the screen, scroll, tap and type when you ask her to by voice.</string>
+    <string name="app_name">YEASMIN AI</string>
+    <string name="accessibility_description">Reads visible screen text only when the user enables this service.</string>
 </resources>

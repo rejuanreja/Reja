@@ -1,66 +1,48 @@
-# Arushi: Gemini Live Voice Assistant (Android)
+# YEASMIN AI — Full Android Java Starter
 
-Real-time voice-to-voice assistant for Android using the **Gemini Live API**.
-Native Kotlin shell + WebView UI. Arushi can open WhatsApp and other allowlisted apps, open links, open the dialer, and call contacts by name.
+**Creator: Reja**  
+Languages: Bengali, English and Hindi  
+Package: `com.reja.yeasmin`
 
-## Features
-- Continuous voice conversation (mic → Gemini Live → spoken reply)
-- Auto language detection (Hindi, English, Hinglish and more)
-- Interruption handling and sequential audio queue
-- Safe native bridge: `openWhatsApp`, `openApp` (allowlist), `openUrl`, `makeCall`, `callContact`
-- Built-in **Test Speaker** (440 Hz) for audio debugging
+## Features included
+- Gemini API chat with key entry inside the app
+- Tap-to-talk speech recognition and Android Text-to-Speech
+- Language selector for Bengali (`bn-IN`), English (`en-IN`) and Hindi (`hi-IN`)
+- Typed chat
+- Gallery image OCR using ML Kit, then ask Gemini about extracted text
+- Current weather using Open-Meteo and last-known location (location permission required)
+- Date/time response shortcut
+- Installed-app launcher
+- Local conversation memory (last 40 lines), view and clear
+- Optional notification listener (Android notification-access setting)
+- Optional accessibility service that stores visible UI text locally
+- Optional floating assistant bubble (overlay permission)
+- WhatsApp share intent and SMS compose intent; user reviews before sending
+- GitHub Actions workflow for debug APK
 
-## Get the APK from GitHub
-1. Push this project to a GitHub repository.
-2. Open the **Actions** tab → **Build APK** → open the latest run.
-3. Download **Arushi-debug-apk** from *Artifacts*, unzip, install the `.apk`.
+## Build with GitHub Actions
+1. Extract the ZIP.
+2. Create a GitHub repository.
+3. Upload the **contents** of this folder, including `.github`.
+4. Open **Actions** → **Build YEASMIN AI APK** → **Run workflow**.
+5. Download the `YEASMIN-AI-debug` artifact and install the APK.
 
-## Build locally
-Open the folder in Android Studio (JDK 17) and press Run.
+## Gemini key
+Open the app, paste your Gemini API key, and press Save API Key.
+The key is stored in app-private preferences on this device. A key embedded or stored in a client APK can be extracted by a determined person; for a public release use a secure backend proxy and never publish a personal key.
 
-## First run
-1. Tap the gear icon, paste your Gemini API key, Save.
-2. Tap **Test Speaker** (you must hear a tone).
-3. Tap the orb and start talking.
+## Important limits and privacy
+- This is a practical starter implementation, not a finished commercial assistant. Test on a real Android device; Android versions and device vendors may restrict services.
+- Speech recognition is tap-to-talk; there is no always-listening wake word.
+- The female/natural voice depends on the voice packs installed in Android Text-to-Speech. This project cannot guarantee a particular gender or voice.
+- The animated avatar is a simple emoji-style placeholder, not a full anime character animation.
+- OCR currently reads an image selected from the gallery, not continuous live camera video.
+- Weather uses the last known location and requires location permission and internet.
+- Notification and accessibility access are optional and must be explicitly enabled by the device owner. They are not intended to bypass app privacy controls or read protected content.
+- SMS and WhatsApp open the relevant app/compose screen; the user must review and send.
+- Memory is local, limited to the last 40 conversation lines, and can be cleared.
+- No hidden call recording, silent messaging, bypassing locks, or unrestricted device control is included.
+- The source has not been verified by a successful GitHub Actions build in your repository. Resolve any build errors reported by Actions before installing.
 
-If the default model is unavailable for your key, set the model to
-`gemini-2.5-flash-native-audio-preview-12-2025` in Settings.
-
-## Security
-- The API key is stored only on the phone. **Never commit your API key.**
-- Calls open the dialer; the user presses the call button.
-
-## Docs
-The full build prompt is in [`docs/MASTER_PROMPT.md`](docs/MASTER_PROMPT.md).
-
-## Screen control and background (v2)
-- **Accessibility service**: Arushi can read the screen text, scroll, tap by text, type into the open field, and press back/home. Enable it in Android Settings → Accessibility → Arushi. Password fields are never read or typed.
-- **SMS**: `sendSms` always reads the message back and needs a spoken "yes" (confirmed=true). Max 3 messages per minute.
-- **Background**: a foreground service (microphone) keeps the voice session alive when you switch apps. Set battery to *Unrestricted*.
-
-## v3
-- `openApp` opens **any installed app** by name (needs `QUERY_ALL_PACKAGES`).
-- `whatsappMessage`: opens the chat with the message typed and taps Send (spoken confirmation first).
-- `playYoutube`: finds the first video for a search and opens it in the YouTube app.
-- `getPhoneStatus`, `wait`, optional Google web search, and a Setup section in Settings (permissions, accessibility, overlay, battery).
-
-## v4
-- `setFlashlight`, `setWifi`, `setBluetooth` (via Settings + screen control on Android 10+), `setVolume`.
-
-## v5
-- **Memory**: Arushi remembers facts you tell her (saved on the phone, editable in Settings). Never stores passwords/OTP/card numbers.
-- **Stays connected**: no longer stops when the internet drops; reconnects automatically. A keep-alive service keeps Arushi running.
-- **Floating bubble**: cute animated Arushi face over other apps (tap to open, drag to move). Needs *Display over other apps*.
-- **Premium UI**: glass settings sheet, aurora background, animated face, live waveform.
-- **"Hey Arushi"** wake word (uses Android speech recognition while Arushi is idle). Sleeps after 90 s of quiet.
-- Identity: calls the user **Boss**; says **Reja** created her.
-- Optional: `adb shell pm grant com.arushi.assistant android.permission.WRITE_SECURE_SETTINGS` lets Arushi re-enable her own screen-control service if Android switches it off.
-
-## v6
-- `askAI`: say what you want in Bengali; Arushi writes an English prompt, types it into ChatGPT/Claude/Gemini, taps Send, waits for the answer and tells it back to you.
-
-## v7
-- Cartoon animated Arushi (blinks, laughs, lip-syncs, sleeps), `searchInApp` (search inside any app), auto model fallback, volume check.
-
-## v8
-- Anime-style Arushi, wake word OFF by default (it can fight with the mic), self-test button (speaker / mic / Gemini voice).
+## Creator
+Created with love by **Reja**.
